@@ -26,7 +26,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure   # DSP test
 ```
-ผลลัพธ์อยู่ที่ `build/DePlosiveAI_artefacts/Release/VST3` และ `.../Standalone`
+DSP test ผ่านที่ 44.1 / 48 / 96 kHz ผลลัพธ์อยู่ที่ `build/DePlosiveAI_artefacts/Release/VST3` และ `.../Standalone`
 หรือ push ขึ้น GitHub แล้วดาวน์โหลด Artifacts จาก Actions (Windows / macOS / Linux)
 
 > Standalone: ใช้หูฟังเสมอ ไม่งั้นไมค์จะเกิดเสียงหอน (feedback)

@@ -29,8 +29,11 @@ target_sources(DePlosiveAI PRIVATE
 target_compile_definitions(DePlosiveAI PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
-    JUCE_VST3_CAN_REPLACE_VST2=0
-    JUCE_DISPLAY_SPLASH_SCREEN=0)
+    JUCE_VST3_CAN_REPLACE_VST2=0)
+
+if(MSVC)
+    target_compile_options(DePlosiveAI PRIVATE /utf-8)
+endif()
 
 target_link_libraries(DePlosiveAI PRIVATE
     juce::juce_audio_utils
@@ -42,4 +45,8 @@ target_link_libraries(DePlosiveAI PRIVATE
 # DSP unit test (no JUCE needed):  ctest --output-on-failure
 enable_testing()
 add_executable(engine_test tests/engine_test.cpp)
+target_compile_definitions(engine_test PRIVATE _USE_MATH_DEFINES NOMINMAX)
+if(MSVC)
+    target_compile_options(engine_test PRIVATE /utf-8)
+endif()
 add_test(NAME engine_test COMMAND engine_test)

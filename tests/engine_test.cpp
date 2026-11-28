@@ -1,90 +1,134 @@
-// Sanity test: plosive bursts must be attenuated, voiced speech-like material must not be.
+// DSP sanity tests (no JUCE needed). Portable: GCC / Clang / MSVC.
+// Plosive bursts must be attenuated, voiced speech-like material must not be,
+// at several sample rates, in mono and stereo, and the output must always be finite.
 #include "../Source/DePlosiveEngine.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <random>
 #include <vector>
 
-static const double FS = 48000.0;
+static double FS = 48000.0;
 static std::mt19937 rng (3);
-static std::normal_distribution<float> nd (0.f, 1.f);
 
-static std::vector<float> vowel (int n, double f0, float amp)
+using Sig = std::vector<float>;
+
+static Sig vowel (int n, double f0, float amp)
 {
-    std::vector<float> y ((size_t) n, 0.f);
+    Sig y ((size_t) n, 0.f);
     for (int h = 1; h * f0 < 4500; ++h)
         for (int i = 0; i < n; ++i)
         {
             const double env = std::min (1.0, std::min (i / (0.02 * FS), (n - i) / (0.05 * FS)));
-            y[(size_t) i] += (float) (env * amp / h * std::sin (2 * M_PI * h * f0 * i / FS));
+            y[(size_t) i] += (float) (env * amp / h * std::sin (2.0 * dpl::kPi * h * f0 * i / FS));
         }
     return y;
 }
 
-static std::vector<float> plosive (int n, float amp)
+static Sig plosive (int n, float amp)
 {
-    std::vector<float> y ((size_t) n, 0.f), nz ((size_t) n);
-    for (auto& v : nz) v = nd (rng);
-    auto lp = dpl::Biquad::lowpass (FS, 120.0); auto hpf = dpl::Biquad::highpass (FS, 15.0, 0.7);
+    std::normal_distribution<float> nd (0.f, 1.f);
+    Sig y ((size_t) n, 0.f);
+    auto lp = dpl::Biquad::lowpass (FS, 120.0);
+    auto hpf = dpl::Biquad::highpass (FS, 15.0, 0.7);
     float pk = 1e-9f;
     for (int i = 0; i < n; ++i)
     {
         const double rise = std::min (1.0, i / (0.01 * FS));
-        y[(size_t) i] = (float) (hpf.process (lp.process (nz[(size_t) i])) * rise * std::exp (-i / (0.03 * FS)));
+        y[(size_t) i] = (float) (hpf.process (lp.process (nd (rng))) * rise * std::exp (-i / (0.03 * FS)));
         pk = std::max (pk, std::abs (y[(size_t) i]));
     }
     for (auto& v : y) v = v / pk * amp;
     return y;
 }
 
-static double rmsLow (const std::vector<float>& x, int a, int b)
+static void addAt (Sig& dst, const Sig& src, double sec)
 {
-    auto lp = dpl::Biquad::lowpass (FS, 150.0); double e = 0;
-    for (int i = 0; i < b; ++i) { double v = lp.process (x[(size_t) i]); if (i >= a) e += v * v; }
+    const size_t o = (size_t) (sec * FS);
+    for (size_t i = 0; i < src.size() && o + i < dst.size(); ++i) dst[o + i] += src[i];
+}
+
+static double rmsLow (const Sig& x, int a, int b)
+{
+    auto lp = dpl::Biquad::lowpass (FS, 150.0);
+    double e = 0;
+    for (int i = 0; i < b; ++i) { const double v = lp.process (x[(size_t) i]); if (i >= a) e += v * v; }
     return std::sqrt (e / (b - a));
 }
 
-static float runCase (const char* name, std::vector<float> x, int a, int b, bool wantReduce)
+static int failures = 0;
+
+static void runCase (const char* name, const Sig& x, double a, double b, bool wantReduce)
 {
-    dpl::DePlosiveEngine e; e.prepare (FS);
+    dpl::DePlosiveEngine e;
+    e.prepare (FS);
     e.setParams (160.f, 0.5f, 18.f, 60.f, 1.f, false);
-    std::vector<float> in = x, out = x; float maxRed = 0;
+
+    Sig stereoR = x, out = x;           // left = out, right = copy (also tests the stereo path)
+    float maxRed = 0.f;
+    bool finite = true;
     for (size_t i = 0; i < out.size(); i += 256)
     {
-        int n = (int) std::min<size_t> (256, out.size() - i);
-        e.process (out.data() + i, nullptr, n); maxRed = std::max (maxRed, e.reductionDb());
+        const int n = (int) std::min<size_t> (256, out.size() - i);
+        e.process (out.data() + i, stereoR.data() + i, n);
+        maxRed = std::max (maxRed, e.reductionDb());
     }
-    const int L = e.latencySamples();
-    const double before = rmsLow (in, a, b), after = rmsLow (out, a + L, b + L);
-    std::printf ("%-34s low-band change in region: %+6.1f dB   max reduction: %4.1f dB   %s\n", name,
-                 20 * std::log10 (after / before), maxRed,
-                 wantReduce ? (maxRed > 9 ? "PASS" : "FAIL") : (maxRed < 4 ? "PASS" : "FAIL"));
-    return maxRed;
+    for (size_t i = 0; i < out.size(); ++i)
+        if (! std::isfinite (out[i]) || ! std::isfinite (stereoR[i])) finite = false;
+
+    const int L = e.latencySamples(), ia = (int) (a * FS), ib = (int) (b * FS);
+    const double change = 20.0 * std::log10 ((rmsLow (out, ia + L, ib + L) + 1e-12) / (rmsLow (x, ia, ib) + 1e-12));
+    const bool lrMatch = std::abs (out[out.size() / 2] - stereoR[out.size() / 2]) < 1e-5f;
+    const bool pass = finite && lrMatch && (wantReduce ? maxRed > 9.f : maxRed < 4.f);
+    if (! pass) ++failures;
+    std::printf ("  %-34s change %+6.1f dB  max reduction %4.1f dB  %s\n", name, change, maxRed, pass ? "PASS" : "FAIL");
+}
+
+static void robustness()
+{
+    dpl::DePlosiveEngine e;
+    e.prepare (FS);
+    e.setParams (160.f, 1.f, 36.f, 10.f, 0.5f, false);
+    std::normal_distribution<float> nd (0.f, 1.f);
+    Sig a (48000), b (48000);
+    for (auto& v : a) v = std::max (-1.f, std::min (1.f, nd (rng)));         // full-scale noise
+    b = a;
+    e.process (a.data(), b.data(), (int) a.size());
+    bool ok = true;
+    for (size_t i = 0; i < a.size(); ++i) ok = ok && std::isfinite (a[i]) && std::isfinite (b[i]);
+
+    Sig z (4800, 0.f);                                                          // silence stays silent
+    e.reset(); e.process (z.data(), nullptr, (int) z.size());
+    for (float v : z) ok = ok && std::abs (v) < 1e-9f;
+
+    e.process (z.data(), nullptr, 0);                                           // zero-length block
+    std::printf ("  %-34s %s\n", "noise / silence / empty block", ok ? "PASS" : "FAIL");
+    if (! ok) ++failures;
 }
 
 int main()
 {
-    const int N = (int) (1.2 * FS);
-    int fails = 0;
-    auto check = [&] (float r, bool want) { if (want ? r <= 9 : r >= 4) ++fails; };
+    for (double rate : { 44100.0, 48000.0, 96000.0 })
+    {
+        FS = rate;
+        std::printf ("Sample rate %.0f Hz\n", FS);
+        const int N = (int) (1.2 * FS);
 
-    { auto x = std::vector<float> ((size_t) N, 0.f); auto p = plosive ((int) (0.1 * FS), 0.5f);
-      for (size_t i = 0; i < p.size(); ++i) x[(size_t) (0.4 * FS) + i] += p[i];
-      check (runCase ("plosive alone (pop on silence)", x, (int) (0.4 * FS), (int) (0.5 * FS), true), true); }
+        { Sig x ((size_t) N, 0.f); addAt (x, plosive ((int) (0.1 * FS), 0.5f), 0.4);
+          runCase ("plosive alone (pop on silence)", x, 0.4, 0.5, true); }
 
-    { auto x = std::vector<float> ((size_t) N, 0.f); auto v = vowel ((int) (0.5 * FS), 140, 0.08f);
-      auto p = plosive ((int) (0.1 * FS), 0.4f);
-      for (size_t i = 0; i < v.size(); ++i) x[(size_t) (0.45 * FS) + i] += v[i];
-      for (size_t i = 0; i < p.size(); ++i) x[(size_t) (0.43 * FS) + i] += p[i];
-      check (runCase ("plosive + vowel onset (\xe0\xb8\x9e\xe0\xb8\xb2)", x, (int) (0.43 * FS), (int) (0.53 * FS), true), true); }
+        { Sig x ((size_t) N, 0.f); addAt (x, vowel ((int) (0.5 * FS), 140, 0.08f), 0.45);
+          addAt (x, plosive ((int) (0.1 * FS), 0.4f), 0.43);
+          runCase ("plosive + vowel onset (pa)", x, 0.43, 0.53, true); }
 
-    { auto x = std::vector<float> ((size_t) N, 0.f); auto v = vowel ((int) (0.6 * FS), 95, 0.25f);
-      for (size_t i = 0; i < v.size(); ++i) x[(size_t) (0.3 * FS) + i] += v[i];
-      check (runCase ("deep male vowel 95 Hz, loud", x, (int) (0.4 * FS), (int) (0.8 * FS), false), false); }
+        { Sig x ((size_t) N, 0.f); addAt (x, vowel ((int) (0.6 * FS), 95, 0.25f), 0.3);
+          runCase ("deep male vowel 95 Hz, loud", x, 0.4, 0.8, false); }
 
-    { auto x = std::vector<float> ((size_t) N, 0.f); auto v = vowel ((int) (0.6 * FS), 220, 0.2f);
-      for (size_t i = 0; i < v.size(); ++i) x[(size_t) (0.3 * FS) + i] += v[i];
-      check (runCase ("female vowel 220 Hz", x, (int) (0.4 * FS), (int) (0.8 * FS), false), false); }
+        { Sig x ((size_t) N, 0.f); addAt (x, vowel ((int) (0.6 * FS), 220, 0.2f), 0.3);
+          runCase ("female vowel 220 Hz", x, 0.4, 0.8, false); }
 
-    std::printf (fails ? "\n%d test(s) FAILED\n" : "\nAll tests passed\n", fails);
-    return fails ? 1 : 0;
+        robustness();
+    }
+    std::printf (failures ? "\n%d test(s) FAILED\n" : "\nAll tests passed\n", failures);
+    return failures ? 1 : 0;
 }

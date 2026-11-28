@@ -19,9 +19,9 @@ private:
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attach;
     };
 
-    struct LookAndFeel : juce::LookAndFeel_V4
+    struct GoldLookAndFeel : juce::LookAndFeel_V4
     {
-        LookAndFeel();
+        GoldLookAndFeel();
         void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos, float a0, float a1, juce::Slider&) override;
         void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool, bool) override;
     } laf;

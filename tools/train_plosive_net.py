@@ -66,7 +66,10 @@ def plosive_burst(n_total, start, wind_amp):
     return sig, comp
 
 
-def make_clip(n=int(FS * 0.9)):
+def make_clip():
+    global FS
+    FS = int(RNG.choice([44100, 48000, 48000, 96000]))   # sample-rate augmentation
+    n = int(FS * 0.9)
     x = np.zeros(n); lab = np.zeros(n)
     kind = RNG.choice(['plosive', 'plosive', 'plosive', 'vowel', 'vowel', 'vowel', 'nasal', 'fric', 'rumble', 'silence'])
     level = 10 ** (RNG.uniform(-34, -12) / 20)
@@ -93,18 +96,18 @@ def make_clip(n=int(FS * 0.9)):
     return x.astype(np.float32), lab
 
 
-def features(dump, x):
+def features(dump, x, fs=48000):
     with tempfile.TemporaryDirectory() as td:
         fi, fo = os.path.join(td, 'i.f32'), os.path.join(td, 'o.f32')
-        x.tofile(fi); subprocess.check_call([dump, fi, fo])
+        x.tofile(fi); subprocess.check_call([dump, fi, fo, str(fs)])
         return np.fromfile(fo, dtype=np.float32).reshape(-1, 8)
 
 
 def dataset(dump, nclips):
     X, Y = [], []
-    hop = int(round(FS * 0.002))
     for _ in range(nclips):
-        x, lab = make_clip(); f = features(dump, x)
+        x, lab = make_clip(); f = features(dump, x, FS)
+        hop = int(round(FS * 0.002))
         y = lab[hop - 1::hop][:len(f)]   # label of the hop's last sample
         X.append(f[:len(y)]); Y.append(y)
     return np.concatenate(X), np.concatenate(Y)

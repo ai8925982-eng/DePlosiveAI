@@ -7,6 +7,8 @@
 
 namespace dpl
 {
+constexpr double kPi = 3.14159265358979323846;
+
 struct Biquad
 {
     double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
@@ -24,7 +26,7 @@ struct Biquad
     static Biquad lowpass (double fs, double f, double q = 0.70710678)
     {
         Biquad b;
-        const double w0 = 2.0 * M_PI * std::min (f, fs * 0.45) / fs;
+        const double w0 = 2.0 * kPi * std::min (f, fs * 0.45) / fs;
         const double c = std::cos (w0), al = std::sin (w0) / (2.0 * q), a0 = 1.0 + al;
         b.b0 = (1.0 - c) * 0.5 / a0; b.b1 = (1.0 - c) / a0; b.b2 = b.b0;
         b.a1 = -2.0 * c / a0;        b.a2 = (1.0 - al) / a0;
@@ -34,7 +36,7 @@ struct Biquad
     static Biquad highpass (double fs, double f, double q = 0.70710678)
     {
         Biquad b;
-        const double w0 = 2.0 * M_PI * std::min (f, fs * 0.45) / fs;
+        const double w0 = 2.0 * kPi * std::min (f, fs * 0.45) / fs;
         const double c = std::cos (w0), al = std::sin (w0) / (2.0 * q), a0 = 1.0 + al;
         b.b0 = (1.0 + c) * 0.5 / a0; b.b1 = -(1.0 + c) / a0; b.b2 = b.b0;
         b.a1 = -2.0 * c / a0;        b.a2 = (1.0 - al) / a0;

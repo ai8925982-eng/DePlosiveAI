@@ -6,14 +6,14 @@ const juce::Colour kBg1 (0xff0b0c10), kBg2 (0xff171922), kGold (0xffd4af6a), kGo
                    kText (0xffe9e4d8), kAlert (0xffff6b5e);
 }
 
-DePlosiveEditor::LookAndFeel::LookAndFeel()
+DePlosiveEditor::GoldLookAndFeel::GoldLookAndFeel()
 {
     setColour (juce::Slider::textBoxTextColourId, kText);
     setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     setColour (juce::Label::textColourId, kGold);
 }
 
-void DePlosiveEditor::LookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos,
+void DePlosiveEditor::GoldLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos,
                                                      float a0, float a1, juce::Slider&)
 {
     const auto r = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (8.f);
@@ -33,7 +33,7 @@ void DePlosiveEditor::LookAndFeel::drawRotarySlider (juce::Graphics& g, int x, i
     g.setColour (kText); g.fillPath (tick, juce::AffineTransform::rotation (ang).translated (cx, cy));
 }
 
-void DePlosiveEditor::LookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bool, bool)
+void DePlosiveEditor::GoldLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bool, bool)
 {
     const auto r = b.getLocalBounds().toFloat().reduced (2.f);
     g.setColour (b.getToggleState() ? kGold : kBg2);
@@ -88,7 +88,7 @@ void DePlosiveEditor::paint (juce::Graphics& g)
     g.drawText ("DePlosive AI", b.removeFromTop (getHeight() / 11), juce::Justification::centredLeft);
     g.setColour (kGoldDim);
     g.setFont (juce::FontOptions (13.f));
-    g.drawText ("AI plosive remover  -  \xe0\xb8\xa5\xe0\xb8\x9a\xe0\xb9\x80\xe0\xb8\xaa\xe0\xb8\xb5\xe0\xb8\xa2\xe0\xb8\x87\xe0\xb8\xa5\xe0\xb8\xa1\xe0\xb8\x81\xe0\xb8\xa3\xe0\xb8\xb0\xe0\xb9\x81\xe0\xb8\x97\xe0\xb8\x81\xe0\xb9\x84\xe0\xb8\xa1\xe0\xb9\x82\xe0\xb8\x84\xe0\xb8\xa3\xe0\xb9\x82\xe0\xb8\x9f\xe0\xb8\x99  (\xe0\xb8\x9e \xe0\xb8\x9b \xe0\xb8\x9a \xe0\xb8\x95)",
+    g.drawText (juce::String::fromUTF8 ("AI plosive remover  -  \xe0\xb8\xa5\xe0\xb8\x9a\xe0\xb9\x80\xe0\xb8\xaa\xe0\xb8\xb5\xe0\xb8\xa2\xe0\xb8\x87\xe0\xb8\xa5\xe0\xb8\xa1\xe0\xb8\x81\xe0\xb8\xa3\xe0\xb8\xb0\xe0\xb9\x81\xe0\xb8\x97\xe0\xb8\x81\xe0\xb9\x84\xe0\xb8\xa1\xe0\xb9\x82\xe0\xb8\x84\xe0\xb8\xa3\xe0\xb9\x82\xe0\xb8\x9f\xe0\xb8\x99  (\xe0\xb8\x9e \xe0\xb8\x9b \xe0\xb8\x9a \xe0\xb8\x95)"),
                 b.removeFromTop (20), juce::Justification::centredLeft);
 
     // detector graph

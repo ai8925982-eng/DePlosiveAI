@@ -69,7 +69,7 @@ public:
                     p = 1.0f / (1.0f + std::exp (-z));
                 }
                 prob = p;
-                float s = std::max (0.0f, std::min (1.0f, (p - 0.35f) / 0.4f));
+                float s = std::max (0.0f, std::min (1.0f, (p - 0.55f) / 0.35f));
                 s = s * s * (3.0f - 2.0f * s);
                 targetRedDb = depthDb * s;
             }
